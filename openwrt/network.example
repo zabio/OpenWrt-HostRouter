@@ -1,0 +1,28 @@
+# Merge with /etc/config/network. Keep existing loopback and globals.
+# Examples only. Check NIC order in the VM console before connecting eth2.
+config device
+        option name 'br-lan'
+        option type 'bridge'
+        list ports 'eth0'
+
+config interface 'lan'
+        option device 'br-lan'
+        option proto 'static'
+        option ipaddr '192.168.56.2/24'
+
+# VMware NAT (VMnet8). No default route and no upstream DNS.
+config interface 'wan'
+        option device 'eth1'
+        option proto 'dhcp'
+        option defaultroute '0'
+        option peerdns '0'
+        option classlessroute '0'
+        option metric '100'
+
+# Use VMware bridged mode on eth2. DHCP supplies the gateway and DNS.
+config interface 'uplink'
+        option device 'eth2'
+        option proto 'dhcp'
+        option defaultroute '1'
+        option peerdns '1'
+        option metric '10'

@@ -1,0 +1,9 @@
+{
+  "LanGuid": "<auto-detected VMnet1 GUID>",
+  "Gateway": "192.168.56.2",
+  "NatNetwork": "192.168.57.0",
+  "GuestMac": "<guest LAN MAC>",
+  "GuestCertificateSha256": "<SHA-256 of uhttpd leaf DER certificate>",
+  "VmrunPath": "C:\\Program Files (x86)\\VMware\\VMware Workstation\\vmrun.exe",
+  "VmxPath": "C:\\VMs\\OpenWrt\\OpenWrt.vmx"
+}

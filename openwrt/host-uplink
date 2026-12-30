@@ -1,0 +1,62 @@
+#!/bin/sh
+# Read-only link state for the host-only controller. No commands or arguments
+# arrive from the host. DHCP and routing remain owned by netifd.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+set -f
+umask 022
+dir=/tmp/host-uplink
+mkdir -p "$dir" || exit 1
+out="$dir/state"
+trap 'rm -f "$out"; exit 0' TERM INT
+report() {
+    printf 'v1 %s %s %s %s\n' "$1" "$2" "$3" "$(cut -d. -f1 /proc/uptime)" > "$dir/next" &&
+        mv -f "$dir/next" "$out"
+}
+online() {
+    wget --no-proxy -4 -q -T 4 -s 'https://www.baidu.com/' ||
+        wget --no-proxy -4 -q -T 4 -s 'https://www.microsoft.com/'
+}
+last=''
+next=0
+retry=0
+failed=0
+unresolved=0
+state=wait
+while :; do
+    now=$(cut -d. -f1 /proc/uptime)
+    line=$(ip -4 route show default 2>/dev/null | head -n1)
+    gw=$(echo "$line" | awk '$2=="via" && $4=="dev" && $5=="eth2" {print $3}')
+    addr=$(ip -4 addr show dev eth2 | awk '/inet /{split($2,a,"/");print a[1];exit}')
+    if [ -z "$gw" ] || [ -z "$addr" ] || [ "$(cat /sys/class/net/eth2/carrier 2>/dev/null)" != 1 ]; then
+        report wait 0.0.0.0 0.0.0.0
+        state=wait; last=''; unresolved=0; failed=0; next=0
+        sleep 2
+        continue
+    fi
+    peer=$(ip neigh show dev eth2 | awk -v gate="$gw" '$1==gate && $2=="lladdr" && $NF!="FAILED" {print $3;exit}')
+    if [ "$last" != "$gw:$addr:$peer" ]; then
+        last="$gw:$addr:$peer"; state=wait; next=0; failed=0
+        report wait "$gw" "$addr"
+    fi
+    if [ "$now" -ge "$next" ]; then
+        if online; then
+            state=up; failed=0; unresolved=0; next=$((now+30))
+        else
+            failed=$((failed+1)); next=$((now+6))
+            if [ "$state" != up ] || [ "$failed" -ge 2 ]; then state=offline; fi
+        fi
+    fi
+    case "$(ip neigh show dev eth2 | awk -v gate="$gw" '$1==gate {print $NF;exit}')" in
+        FAILED|INCOMPLETE|'') unresolved=$((unresolved+1)) ;;
+        *) unresolved=0 ;;
+    esac
+    # Some wireless bridges retain carrier while their old DHCP lease is stale.
+    if [ "$unresolved" -ge 3 ] && [ "$now" -ge "$retry" ]; then
+        state=wait; next=0; unresolved=0; retry=$((now+50))
+        report wait "$gw" "$addr"
+        ifup uplink >/dev/null 2>&1
+    else
+        report "$state" "$gw" "$addr"
+    fi
+    sleep 2
+done

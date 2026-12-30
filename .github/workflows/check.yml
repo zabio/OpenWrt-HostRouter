@@ -1,0 +1,22 @@
+name: Offline checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and run offline tests
+        shell: powershell
+        run: .\tests\Run.ps1
+      - name: Review release file set
+        run: python tools/release.py check
+      - name: Parse OpenWrt scripts
+        shell: bash
+        run: |
+          for script in openwrt/*.sh openwrt/host-uplink openwrt/host-uplink.init; do
+            sh -n "$script"
+          done
